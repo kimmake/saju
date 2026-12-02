@@ -8,7 +8,7 @@ import DailySection from '@/components/DailySection';
 import TodayPoster from '@/components/TodayPoster';
 import ExportDoc from '@/components/ExportDoc';
 import SaveMenu, { type Privacy, type SaveKind } from '@/components/SaveMenu';
-import { exportPdf, exportPng } from '@/lib/exportImage';
+import { exportPages, exportPdf, exportPng } from '@/lib/exportImage';
 import { RuleOrn } from '@/components/Ornaments';
 import { Knot, PageFrame, SideArt, TopBar } from '@/components/Frame';
 import { EMPTY_FORM, birthLine, toInput, type FormState } from '@/lib/form';
@@ -172,7 +172,7 @@ export default function Page() {
         await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));   // 저장 문서가 그려질 때까지
         const node = exportRef.current; if (!node) throw new Error('empty');
         const base = kind === 'today' ? `운결_오늘의운세_${ymd}${who}` : `운결_사주해석서${who}_${ymd}`;
-        setMsg(k === 'full-pdf' ? await exportPdf(node, base, '운결 · 사주 해석서') : await exportPng(node, base, kind === 'today' ? '운결 · 오늘의 운세' : '운결 · 사주 해석서'));
+        setMsg(k === 'full-pdf' ? await exportPdf(node, base, '운결 · 사주 해석서') : k === 'full-pages' ? await exportPages(node, base, '운결 · 사주 해석서') : await exportPng(node, base, '운결 · 오늘의 운세'));
       }
     } catch (e) {
       if ((e as Error)?.name !== 'AbortError') { setMsg('저장 파일을 만들지 못했어요. 잠시 후 다시 시도해 주세요.'); setMsgErr(true); }
@@ -283,7 +283,7 @@ export default function Page() {
           </main>
           {today && <TodayPoster ref={posterRef} r={today} host={host} />}
           {exportKind && <ExportDoc ref={exportRef} kind={exportKind} today={today} saju={saju} host={host}
-            title={privacy.name && nm ? `${nm}님의 사주 이야기` : '나의 사주 이야기'} birthLine={privLine()} qrSvg={exportKind === 'full' ? qrSvg : ''} />}
+            title={privacy.name && nm ? `${nm}님의 사주 이야기` : '나의 사주 이야기'} birthLine={privLine()} qrSvg={exportKind === 'full' ? qrSvg : ''} paged={exportKind === 'full'} />}
           <SaveMenu open={menuOpen} busy={busy} msg={msg} msgErr={msgErr} privacy={privacy} hasName={!!nm} sajuReady={!!saju}
             qrLink={menuOpen && host ? qrLink() : ''} qrDate={today?.date.label ?? '오늘'} aiText={saju?.meta.source === 'ai'}
             onPrivacy={setPrivacy} onPick={pick} onClose={() => { if (!busy) setMenuOpen(false); }} />
