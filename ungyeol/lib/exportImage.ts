@@ -7,7 +7,10 @@ import { buildFontEmbedCSS } from './fontEmbed';
  * 3) PNG 파일(1장 또는 여러 장) 또는 A4 PDF로 내보낸다.
  */
 const PAPER = '#F5EFE2';
-const BREAK_SEL = '[data-brk], .daily > *, .twin > section, .frow, .lrow, .zwhy li, .medals, .report > *, .part > *, .pillars, .elements, .supplement dl > div, .chapter, .chapter__head, .chapter__summary, .chapter__body p, .tips li, .details > div, .rank, .yrank, .criteria, .colophon, .export-head, .export-foot, .part-divider, .total__more > div, p, li';
+// 자를 수 있는 곳: 요소 경계(우선). 제목 바로 뒤(요약·본문 첫머리)는 제목이 쪽 끝에 홀로 남으므로 넣지 않는다.
+const BREAK_SEL = '[data-brk], .daily > *, .twin > section, .frow, .lrow, .zwhy li, .medals, .report > *, .part, .supplement dl > div, .chapter, .chapter__body p + p, .tips, .tips li + li, .details > div, .rank + .rank, .yrank + .yrank, .criteria, .colophon, .export-head, .export-foot, .export-qr, .part-divider, .total__more > div, .read-more';
+// 줄 단위로 자를 수 있는 글 덩어리 (요소 경계로 쪽을 채우기 어려울 때만 쓴다)
+const LINE_SEL = 'p, li, dd, blockquote, .rank__reason, .yrank__cell span';
 
 const isWebKitOnly = () => /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg/.test(navigator.userAgent);
 const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -29,19 +32,28 @@ async function waitAssets(node: HTMLElement) {
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 }
 
-/** 노드 안에서 자를 수 있는 위치(요소 위쪽 경계, CSS px) */
-function breakPoints(node: HTMLElement): number[] {
+/** 노드 안에서 자를 수 있는 위치(CSS px): strong = 요소 경계, lines = 글줄 사이 */
+function breakPoints(node: HTMLElement): { strong: number[]; lines: number[] } {
   const top = node.getBoundingClientRect().top;
-  const pts = new Set<number>();
-  node.querySelectorAll<HTMLElement>(BREAK_SEL).forEach(el => { const y = Math.round(el.getBoundingClientRect().top - top); if (y > 0) pts.add(y); });
-  return [...pts].sort((a, b) => a - b);
+  const strong = new Set<number>(), lines = new Set<number>();
+  node.querySelectorAll<HTMLElement>(BREAK_SEL).forEach(el => { const y = Math.round(el.getBoundingClientRect().top - top) - 2; if (y > 0) strong.add(y); });
+  const range = document.createRange();
+  node.querySelectorAll<HTMLElement>(LINE_SEL).forEach(el => {
+    range.selectNodeContents(el);
+    if (el.closest('.export-foot, .colophon, .export-head')) return;   // 맺음말·머리는 한 쪽에 함께 둔다
+    const raw = [...range.getClientRects()].map(r => Math.round(r.top - top)).sort((a, b) => a - b);
+    const tops: number[] = [];
+    raw.forEach(y => { if (!tops.length || y - tops[tops.length - 1] > 6) tops.push(y); });
+    // 문단을 나눌 때는 앞뒤로 두 줄 이상 남긴다 (한 줄만 넘어가거나 남는 일을 막는다)
+    for (let i = 2; i <= tops.length - 2; i++) lines.add(tops[i] - 3);
+  });
+  return { strong: [...strong].sort((a, b) => a - b), lines: [...lines].sort((a, b) => a - b) };
 }
-
-/** 전체 높이를 maxH 이하의 고른 구간들로 나눈다. 각 구간 끝은 목표 지점에 가장 가까운 자를 위치(섹션 경계)로 잡아, 아주 짧은 꼬리 구간이 생기지 않게 한다. */
+/** 전체 높이를 maxH 이하의 고른 구간들로 나눈다 (그리기 조각·파일 단위). 각 끝은 목표 지점에 가장 가까운 섹션 경계. */
 function plan(total: number, maxH: number, pts: number[], from = 0): [number, number][] {
   const out: [number, number][] = []; let y = from; const end = from + total;
   while (end - y > maxH) {
-    const left = Math.ceil((end - y) / maxH);            // 남은 구간 수
+    const left = Math.ceil((end - y) / maxH);
     const target = y + (end - y) / left, limit = y + maxH;
     const cand = pts.filter(p => p > y + maxH * 0.3 && p <= limit);
     const cut = cand.length ? cand.reduce((a, b) => (Math.abs(b - target) < Math.abs(a - target) ? b : a)) : Math.min(limit, Math.round(target));
@@ -51,7 +63,7 @@ function plan(total: number, maxH: number, pts: number[], from = 0): [number, nu
   return out;
 }
 
-export interface Rendered { canvases: HTMLCanvasElement[]; ratio: number; width: number; ranges: [number, number][]; points: number[] }
+export interface Rendered { canvases: HTMLCanvasElement[]; ratio: number; width: number; ranges: [number, number][]; points: number[]; lines: number[] }
 
 /** 노드를 캔버스(들)로 그린다. */
 export async function renderNode(node: HTMLElement, ratio = 2): Promise<Rendered> {
@@ -66,7 +78,7 @@ export async function renderNode(node: HTMLElement, ratio = 2): Promise<Rendered
   debug('ready', width, total);
   const lim = outputLimit();
   const outMaxH = Math.floor(Math.min(lim.side, lim.area / (width * ratio)) / ratio);   // 파일 한 장의 최대 높이(CSS px)
-  const points = breakPoints(node);
+  const { strong: points, lines } = breakPoints(node);
   const ranges = plan(total, outMaxH, points);
   const canvases: HTMLCanvasElement[] = [];
   const draw = async (y0: number, y1: number) => {
@@ -90,7 +102,7 @@ export async function renderNode(node: HTMLElement, ratio = 2): Promise<Rendered
     canvases.push(out);
   }
   if (!canvases.length || canvases.some(c => !c.width || !c.height)) throw new Error('empty');
-  return { canvases, ratio, width, ranges, points };
+  return { canvases, ratio, width, ranges, points, lines };
 }
 
 const toBlob = (c: HTMLCanvasElement, type = 'image/png', q?: number) => new Promise<Blob>((res, rej) => c.toBlob(b => (b && b.size > 2000 ? res(b) : rej(new Error('empty'))), type, q));
@@ -120,44 +132,77 @@ export async function exportPng(node: HTMLElement, base: string, title: string):
   return deliver(files, title);
 }
 
-/** PDF 쪽 나누기: 쪽마다 최대한 채우되(60% 이상) 섹션 경계에서 자른다. */
-function planPages(total: number, maxH: number, pts: number[]): [number, number][] {
+/** 쪽 나누기: 요소 경계에서 쪽을 82% 이상 채울 수 있으면 거기서, 아니면 글줄 사이에서(60% 이상), 그래도 없으면 요소 경계(45% 이상)에서 자른다. */
+function planPages(total: number, maxH: number, strong: number[], lines: number[]): [number, number][] {
   const out: [number, number][] = []; let y = 0;
+  const last = (pts: number[], lo: number) => { const c = pts.filter(p => p > y + maxH * lo && p <= y + maxH); return c.length ? c[c.length - 1] : null; };
   while (total - y > maxH) {
-    const cand = pts.filter(p => p > y + maxH * 0.6 && p <= y + maxH);
-    const cut = cand.length ? cand[cand.length - 1] : y + maxH;
+    const cut = last(strong, 0.82) ?? last(lines, 0.6) ?? last(strong, 0.45) ?? last(lines, 0.3) ?? y + maxH;
     out.push([y, cut]); y = cut;
   }
   out.push([y, total]);
   return out;
 }
 
-/** A4 PDF로 저장: 그린 캔버스를 섹션 경계에서 A4 비율로 다시 잘라 쪽마다 넣는다. */
-export async function exportPdf(node: HTMLElement, base: string, title: string): Promise<string> {
+const loadImg = (src: string) => new Promise<HTMLImageElement>((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+
+/**
+ * A4 쪽 만들기: 결과를 쪽 높이에 맞춰 자르고, 쪽마다 한지 바탕·금색 이중 테두리·모서리 회문·쪽 번호를 그린다.
+ * 결과물 하나하나가 완성된 한 쪽이 되도록 한다 (PDF와 쪽별 이미지가 같은 쪽을 쓴다).
+ */
+async function buildPages(node: HTMLElement, label: string): Promise<HTMLCanvasElement[]> {
   const r = await renderNode(node);
-  const { jsPDF } = await import('jspdf');
-  const pdf = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
-  const W = 210, H = 297, M = 8, cw = W - 2 * M, ch = H - 2 * M;
-  const pageCss = Math.floor(r.width * ch / cw);
-  let first = true;
+  const R = r.ratio, CW = r.width * R;                       // 본문 너비(px)
+  const MS = 90, MT = 110, MB = 140;                         // 쪽 여백(px)
+  const PW = CW + MS * 2, PH = Math.round(PW * 297 / 210);
+  const pageCss = Math.floor((PH - MT - MB) / R);
+  const [tile, corner] = await Promise.all([loadImg('/art/hanji.webp'), loadImg('/art/corner.svg')]);
+  try { await document.fonts.load('600 26px "Noto Serif KR"', '運結 0123456789'); } catch { /* 기본 글꼴로 */ }
+  const slices: { c: HTMLCanvasElement; a: number; b: number }[] = [];
   r.canvases.forEach((canvas, ci) => {
     const [y0, y1] = r.ranges[ci];
-    const pts = r.points.filter(p => p > y0 && p < y1).map(p => p - y0);
-    for (const [a, b] of planPages(y1 - y0, pageCss, pts)) {
-      const slice = document.createElement('canvas');
-      slice.width = canvas.width; slice.height = Math.round((b - a) * r.ratio);
-      const ctx = slice.getContext('2d')!;
-      ctx.fillStyle = PAPER; ctx.fillRect(0, 0, slice.width, slice.height);
-      ctx.drawImage(canvas, 0, Math.round(a * r.ratio), canvas.width, slice.height, 0, 0, slice.width, slice.height);
-      if (!first) pdf.addPage('a4');
-      first = false;
-      pdf.setFillColor(245, 239, 226); pdf.rect(0, 0, W, H, 'F');
-      pdf.addImage(slice.toDataURL('image/jpeg', 0.9), 'JPEG', M, M, cw, (b - a) * cw / r.width, undefined, 'FAST');
-    }
+    const rel = (pts: number[]) => pts.filter(p => p > y0 && p < y1).map(p => p - y0);
+    for (const [a, b] of planPages(y1 - y0, pageCss, rel(r.points), rel(r.lines))) slices.push({ c: canvas, a, b });
   });
-  const pages = pdf.getNumberOfPages();
+  const n = slices.length;
+  return slices.map(({ c, a, b }, i) => {
+    const page = document.createElement('canvas'); page.width = PW; page.height = PH;
+    const ctx = page.getContext('2d')!;
+    ctx.fillStyle = PAPER; ctx.fillRect(0, 0, PW, PH);
+    const pat = ctx.createPattern(tile, 'repeat'); if (pat) { ctx.fillStyle = pat; ctx.fillRect(0, 0, PW, PH); }
+    const h = Math.round((b - a) * R);
+    ctx.drawImage(c, 0, Math.round(a * R), c.width, h, MS, MT, CW, h);
+    // 금색 이중 테두리와 모서리 회문
+    ctx.strokeStyle = 'rgba(180,151,93,.85)'; ctx.lineWidth = 2; ctx.strokeRect(34, 34, PW - 68, PH - 68);
+    ctx.strokeStyle = 'rgba(180,151,93,.4)'; ctx.lineWidth = 1.5; ctx.strokeRect(44, 44, PW - 88, PH - 88);
+    const k = 76;
+    ([[33, 33, 1, 1], [PW - 33, 33, -1, 1], [33, PH - 33, 1, -1], [PW - 33, PH - 33, -1, -1]] as const).forEach(([x, y, sx, sy]) => {
+      ctx.save(); ctx.translate(x, y); ctx.scale(sx, sy); ctx.drawImage(corner, 0, 0, k, k); ctx.restore();
+    });
+    // 쪽 번호
+    ctx.fillStyle = '#7A6232'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '600 26px "Noto Serif KR", serif';
+    ctx.fillText(`運結 · ${label} · ${i + 1} / ${n}`, PW / 2, PH - 78);
+    return page;
+  });
+}
+
+/** 전체 결과를 A4 PDF로 */
+export async function exportPdf(node: HTMLElement, base: string, title: string): Promise<string> {
+  const pages = await buildPages(node, '사주 해석서');
+  const { jsPDF } = await import('jspdf');
+  const pdf = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
+  pages.forEach((p, i) => { if (i) pdf.addPage('a4'); pdf.addImage(p.toDataURL('image/jpeg', 0.88), 'JPEG', 0, 0, 210, 297, undefined, 'FAST'); });
   pdf.setProperties({ title, creator: '운결 運結' });
   const file = new File([pdf.output('blob')], `${base}.pdf`, { type: 'application/pdf' });
   const msg = await deliver([file], title);
-  return `${msg.replace(/\.$/, '')} (A4 ${pages}쪽)`;
+  return `${msg.replace(/\.$/, '')} (A4 ${pages.length}쪽)`;
+}
+
+/** 전체 결과를 쪽별 이미지로 (PDF와 같은 쪽, 사진첩 보관용) */
+export async function exportPages(node: HTMLElement, base: string, title: string): Promise<string> {
+  const pages = await buildPages(node, '사주 해석서');
+  const files = await Promise.all(pages.map(async (p, i) => new File([await toBlob(p)], `${base}_${String(i + 1).padStart(2, '0')}.png`, { type: 'image/png' })));
+  const msg = await deliver(files, title);
+  return files.length > 1 ? `A4 ${files.length}쪽을 이미지로 저장했어요. ${msg.includes('공유') ? msg : ''}`.trim() : msg;
 }

@@ -8,10 +8,10 @@ import type { TodayResult } from '@/lib/saju/today';
 const DIR_HAN: Record<string, string> = { 동쪽: '東', 서쪽: '西', 남쪽: '南', 북쪽: '北' };
 const dirHan = (d: string) => DIR_HAN[d] ?? '中';
 
-interface Props { r: TodayResult; busy?: boolean; msg?: string; msgErr?: boolean; onSave?: () => void; onShare?: () => void; print?: boolean }
+interface Props { r: TodayResult; busy?: boolean; msg?: string; msgErr?: boolean; onSave?: () => void; onShare?: () => void; onQr?: () => void; print?: boolean }
 
 /** 오늘의 운세: 매일 한 장씩 받는 운세첩. 결과 페이지 맨 위에 놓인다. */
-export default function DailySection({ r, busy, msg, msgErr, onSave, onShare, print }: Props) {
+export default function DailySection({ r, busy, msg, msgErr, onSave, onShare, onQr, print }: Props) {
   const [totalOpenS, setTotalOpen] = useState(false);
   const [openCat, setOpenCat] = useState<string | null>(null);
   const [basisOpenS, setBasisOpen] = useState(false);
@@ -132,6 +132,7 @@ export default function DailySection({ r, busy, msg, msgErr, onSave, onShare, pr
           <div className="daily-actions">
             <button className="btn btn--primary" onClick={onSave} aria-busy={busy}>{busy ? '이미지 만드는 중…' : '결과 저장하기'}</button>
             <button className="btn btn--ghost" onClick={onShare}>링크 공유하기</button>
+            {onQr && <button className="btn btn--secondary daily-actions__qr" onClick={onQr}>QR로 내 휴대폰에서 보기</button>}
           </div>
           <p aria-live="polite" className="save-msg" data-error={msgErr} style={{ textAlign: 'center', margin: 0 }}>{msg}</p>
           <p className="daily-note">한국 시간 매일 자정에 새 운세로 바뀌어요. 공유 링크와 SNS 이미지에는 이름·생년월일·출생 시간이 들어가지 않아요.</p>
