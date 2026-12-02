@@ -28,6 +28,7 @@ async function post<T>(url: string, f: FormState, extra: Record<string, unknown>
   if (!r.ok) throw new Error(j.error || '풀이를 불러오지 못했어요. 다시 시도해 주세요.');
   return j as T;
 }
+const kstYmd = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
 const settle = <T,>(p: Promise<T>): Promise<Outcome<T>> => p.then(r => ({ ok: true as const, r }), e => ({ ok: false as const, e: e as Error }));
 
 /**
@@ -246,7 +247,7 @@ export default function Page() {
                 )}
               </div>
             )}
-            {today ? <DailySection r={today} busy={!!busy} msg={menuOpen ? '' : msg} msgErr={msgErr} onSave={() => { setMsg(''); setMenuQr(false); setMenuOpen(true); }} onQr={() => { setMsg(''); setMenuQr(true); setMenuOpen(true); }} onShare={shareLink} />
+            {today ? <DailySection r={today} who={birthLine(activeForm.current)} pinned={!!pinned && pinned !== kstYmd()} busy={!!busy} msg={menuOpen ? '' : msg} msgErr={msgErr} onSave={() => { setMsg(''); setMenuQr(false); setMenuOpen(true); }} onQr={() => { setMsg(''); setMenuQr(true); setMenuOpen(true); }} onShare={shareLink} />
               : <section id="today" className="pending"><p>오늘의 운세를 불러오지 못했어요. {todayErr}</p><button className="btn btn--secondary" onClick={() => start(activeForm.current)}>다시 불러오기</button></section>}
 
             <div id="saju" className="part-divider">
@@ -295,7 +296,7 @@ export default function Page() {
             </section>
           </main>
           {today && <TodayPoster ref={posterRef} r={today} host={host} />}
-          {exportKind && <ExportDoc ref={exportRef} kind={exportKind} today={today} saju={saju} host={host}
+          {exportKind && <ExportDoc ref={exportRef} kind={exportKind} today={today} saju={saju} host={host} pinned={!!pinned && pinned !== kstYmd()}
             title={privacy.name && nm ? `${nm}님의 사주 이야기` : '나의 사주 이야기'} birthLine={privLine()} qrSvg={qrSvg} paged={exportKind === 'full'} />}
           <SaveMenu open={menuOpen} busy={busy} msg={msg} msgErr={msgErr} privacy={privacy} hasName={!!nm} sajuReady={!!saju}
             qrLink={menuOpen && host ? qrLink() : ''} qrDate={today?.date.label ?? '오늘'} aiText={saju?.meta.source === 'ai'} startQr={menuQr}

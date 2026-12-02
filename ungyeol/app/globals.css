@@ -737,3 +737,7 @@ img { display: block; max-width: 100%; height: auto; }
 .qr-card .note { font-size: 12.5px; color: var(--ink-3); }
 @media (max-width: 520px) { .qr-card { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; } }
 .daily-actions__qr { grid-column: 1 / -1; }
+/* 운세 머리: 날짜가 '오늘'임을, 풀이 기준이 '내 출생 정보'임을 분명히 */
+.daily-date__tag { padding: 2px 8px; margin-right: 2px; background: var(--navy); color: var(--ivory); font-size: 12.5px; font-weight: 700; letter-spacing: .08em; }
+.daily-who { margin: 2px 0 0; display: inline-flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 8px; font-size: 14px; color: var(--ink); }
+.daily-who span { font-family: var(--font-serif); font-size: 12.5px; font-weight: 700; color: var(--gold-text); letter-spacing: .06em; }

@@ -6,13 +6,13 @@ import { Knot, Stamp } from './Frame';
 import type { AnalyzeResult } from '@/lib/saju/types';
 import type { TodayResult } from '@/lib/saju/today';
 
-interface Props { kind: 'full' | 'today'; today: TodayResult | null; saju: AnalyzeResult | null; title: string; birthLine: string; host: string; qrSvg?: string; paged?: boolean }
+interface Props { kind: 'full' | 'today'; today: TodayResult | null; saju: AnalyzeResult | null; title: string; birthLine: string; host: string; qrSvg?: string; paged?: boolean; pinned?: boolean }
 
 /**
  * 저장 전용 문서: 화면에 보이는 결과 컴포넌트를 그대로(같은 데이터·같은 스타일) 모두 펼친 상태로 그린다.
  * 화면 밖 고정 너비(760px)에 그려 기기와 상관없이 같은 판면이 나온다.
  */
-const ExportDoc = forwardRef<HTMLDivElement, Props>(function ExportDoc({ kind, today, saju, title, birthLine, host, qrSvg, paged }, ref) {
+const ExportDoc = forwardRef<HTMLDivElement, Props>(function ExportDoc({ kind, today, saju, title, birthLine, host, qrSvg, paged, pinned }, ref) {
   const saved = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric' }).format(new Date());
   return (
     <div aria-hidden="true" className="export-host">
@@ -28,7 +28,7 @@ const ExportDoc = forwardRef<HTMLDivElement, Props>(function ExportDoc({ kind, t
           <span className="export-han">運結 · {kind === 'full' ? '사주 해석서' : '오늘의 운세첩'}</span>
           <Knot />
         </header>
-        {today && <DailySection r={today} print />}
+        {today && <DailySection r={today} print who={birthLine} pinned={pinned} />}
         {kind === 'full' && saju && (
           <>
             <div className="part-divider">

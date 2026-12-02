@@ -8,10 +8,10 @@ import type { TodayResult } from '@/lib/saju/today';
 const DIR_HAN: Record<string, string> = { 동쪽: '東', 서쪽: '西', 남쪽: '南', 북쪽: '北' };
 const dirHan = (d: string) => DIR_HAN[d] ?? '中';
 
-interface Props { r: TodayResult; busy?: boolean; msg?: string; msgErr?: boolean; onSave?: () => void; onShare?: () => void; onQr?: () => void; print?: boolean }
+interface Props { r: TodayResult; busy?: boolean; msg?: string; msgErr?: boolean; onSave?: () => void; onShare?: () => void; onQr?: () => void; print?: boolean; who?: string; pinned?: boolean }
 
 /** 오늘의 운세: 매일 한 장씩 받는 운세첩. 결과 페이지 맨 위에 놓인다. */
-export default function DailySection({ r, busy, msg, msgErr, onSave, onShare, onQr, print }: Props) {
+export default function DailySection({ r, busy, msg, msgErr, onSave, onShare, onQr, print, who, pinned }: Props) {
   const [totalOpenS, setTotalOpen] = useState(false);
   const [openCat, setOpenCat] = useState<string | null>(null);
   const [basisOpenS, setBasisOpen] = useState(false);
@@ -22,9 +22,10 @@ export default function DailySection({ r, busy, msg, msgErr, onSave, onShare, on
     <section id={print ? undefined : 'today'} className="daily" aria-labelledby="today-title">
       <header className="daily-head">
         <div className="daily-head__land" aria-hidden="true"><img src="/art/landscape-mist.webp" alt="" width={1400} height={372} /></div>
-        <p className="daily-date"><img src="/art/cloud.svg" alt="" aria-hidden="true" width={96} height={30} />{r.date.label} · {r.date.weekday}<img src="/art/cloud.svg" alt="" aria-hidden="true" width={96} height={30} /></p>
+        <p className="daily-date"><img src="/art/cloud.svg" alt="" aria-hidden="true" width={96} height={30} /><span className="daily-date__tag">{pinned ? '저장한 날' : '오늘'}</span>{r.date.label} · {r.date.weekday}<img src="/art/cloud.svg" alt="" aria-hidden="true" width={96} height={30} /></p>
         <h1 id="today-title" className="brush"><span>오늘의 운세</span><Stamp /></h1>
-        <p className="daily-iljin">{r.date.lunar} · 오늘의 일진 <b>{r.date.ganzhi}日</b> ({r.date.ganzhiKo}일)</p>
+        <p className="daily-iljin">{r.date.lunar} · {pinned ? '그날의' : '오늘의'} 일진 <b>{r.date.ganzhi}日</b> ({r.date.ganzhiKo}일)</p>
+        {who && <p className="daily-who"><span>내 출생 정보</span>{who}</p>}
         <Knot />
       </header>
 
