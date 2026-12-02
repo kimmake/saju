@@ -8,6 +8,7 @@ import DailySection from '@/components/DailySection';
 import TodayPoster from '@/components/TodayPoster';
 import ExportDoc from '@/components/ExportDoc';
 import SaveMenu, { type Privacy, type SaveKind } from '@/components/SaveMenu';
+import QrCode from '@/components/QrCode';
 import { exportPages, exportPdf, exportPng } from '@/lib/exportImage';
 import { RuleOrn } from '@/components/Ornaments';
 import { Knot, PageFrame, SideArt, TopBar } from '@/components/Frame';
@@ -50,6 +51,7 @@ export default function Page() {
   const [active, setActive] = useState<'today' | 'saju'>('today');
   const [busy, setBusy] = useState<SaveKind | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuQr, setMenuQr] = useState(false);
   const [exportKind, setExportKind] = useState<'full' | 'today' | null>(null);
   const [privacy, setPrivacy] = useState<Privacy>({ name: true, date: true, time: true, gender: true, qr: true });
   const [pinned, setPinned] = useState<string | null>(null);   // QR로 연 결과: 그날 날짜의 운세를 보여 준다
@@ -163,7 +165,7 @@ export default function Page() {
         const kind = k === 'today-png' ? 'today' : 'full';
         // 다시 열기 QR: 생년월일을 넣기로 한 전체 저장에만 (그리기 전에 미리 만들어 둔다)
         let svg = '';
-        if (kind === 'full' && privacy.qr && privacy.date) {
+        if (privacy.qr && privacy.date) {
           const Q = await import('qrcode');
           svg = await Q.toString(qrLink(), { type: 'svg', errorCorrectionLevel: 'M', margin: 1, color: { dark: '#25231F', light: '#FFFDF8' } });
         }
@@ -244,7 +246,7 @@ export default function Page() {
                 )}
               </div>
             )}
-            {today ? <DailySection r={today} busy={!!busy} msg={menuOpen ? '' : msg} msgErr={msgErr} onSave={() => { setMsg(''); setMenuOpen(true); }} onShare={shareLink} />
+            {today ? <DailySection r={today} busy={!!busy} msg={menuOpen ? '' : msg} msgErr={msgErr} onSave={() => { setMsg(''); setMenuQr(false); setMenuOpen(true); }} onQr={() => { setMsg(''); setMenuQr(true); setMenuOpen(true); }} onShare={shareLink} />
               : <section id="today" className="pending"><p>오늘의 운세를 불러오지 못했어요. {todayErr}</p><button className="btn btn--secondary" onClick={() => start(activeForm.current)}>다시 불러오기</button></section>}
 
             <div id="saju" className="part-divider">
@@ -255,7 +257,7 @@ export default function Page() {
             </div>
 
             {saju ? (
-              <ResultScreen result={saju} title={title} birthLine={birthLine(activeForm.current)} saving={!!busy} onSave={() => { setMsg(''); setMenuOpen(true); }}
+              <ResultScreen result={saju} title={title} birthLine={birthLine(activeForm.current)} saving={!!busy} onSave={() => { setMsg(''); setMenuQr(false); setMenuOpen(true); }}
                 onEdit={() => goInput(activeForm.current)}
                 onRestart={() => goInput(EMPTY_FORM)}
                 onRetry={() => fetchSaju(activeForm.current, run.current)} />
@@ -269,6 +271,17 @@ export default function Page() {
               <div className="pending"><p>사주 풀이를 불러오지 못했어요. {sajuErr}</p><button className="btn btn--secondary" onClick={() => fetchSaju(activeForm.current, run.current)}>다시 불러오기</button></div>
             )}
 
+            {today && host && (
+              <section className="qr-card" aria-labelledby="h-qr">
+                <QrCode value={qrLink()} size={168} label="이 결과를 휴대폰에서 여는 QR 코드" />
+                <div>
+                  <h3 id="h-qr">휴대폰에서 이어 보기</h3>
+                  <p>휴대폰 카메라로 QR을 찍으면 이 사주 풀이와 {today.date.label}의 운세가 휴대폰에서 바로 열려요. 거기서 PDF로 저장해 두면 언제든 다시 볼 수 있어요.</p>
+                  <p className="note">결과는 서버에 저장하지 않고 QR에 담긴 출생 정보로 다시 계산해요. QR을 가진 사람은 누구나 볼 수 있으니 본인만 사용해 주세요.</p>
+                  <button className="btn btn--secondary btn--sm" onClick={async () => { try { await navigator.clipboard.writeText(qrLink()); setProfileMsg('결과 링크를 복사했어요. 휴대폰으로 보내 열어 보세요.'); } catch { setProfileMsg('복사하지 못했어요. QR을 찍어 주세요.'); } }}>결과 링크 복사</button>
+                </div>
+              </section>
+            )}
             <section className="profile-box" aria-labelledby="h-profile">
               <h3 id="h-profile">출생 정보 관리</h3>
               <p>{saved ? `이 기기에 저장된 정보로 다음 방문 때 바로 볼 수 있어요: ${birthLine(saved)}` : '출생 정보는 저장하지 않았어요. 입력 화면에서 ‘이 기기에 저장’에 동의하면 다음 방문 때 바로 볼 수 있어요.'}</p>
@@ -283,9 +296,9 @@ export default function Page() {
           </main>
           {today && <TodayPoster ref={posterRef} r={today} host={host} />}
           {exportKind && <ExportDoc ref={exportRef} kind={exportKind} today={today} saju={saju} host={host}
-            title={privacy.name && nm ? `${nm}님의 사주 이야기` : '나의 사주 이야기'} birthLine={privLine()} qrSvg={exportKind === 'full' ? qrSvg : ''} paged={exportKind === 'full'} />}
+            title={privacy.name && nm ? `${nm}님의 사주 이야기` : '나의 사주 이야기'} birthLine={privLine()} qrSvg={qrSvg} paged={exportKind === 'full'} />}
           <SaveMenu open={menuOpen} busy={busy} msg={msg} msgErr={msgErr} privacy={privacy} hasName={!!nm} sajuReady={!!saju}
-            qrLink={menuOpen && host ? qrLink() : ''} qrDate={today?.date.label ?? '오늘'} aiText={saju?.meta.source === 'ai'}
+            qrLink={menuOpen && host ? qrLink() : ''} qrDate={today?.date.label ?? '오늘'} aiText={saju?.meta.source === 'ai'} startQr={menuQr}
             onPrivacy={setPrivacy} onPick={pick} onClose={() => { if (!busy) setMenuOpen(false); }} />
         </>
       )}

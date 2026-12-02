@@ -731,3 +731,9 @@ img { display: block; max-width: 100%; height: auto; }
 .export-qr-top { position: absolute; top: 20px; right: 30px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .export-qr-top .qr { width: 104px; height: 104px; padding: 4px; }
 .export-qr-top small { font-family: var(--font-serif); font-size: 11px; font-weight: 600; color: var(--gold-text); letter-spacing: .04em; }
+.qr-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px 20px; align-items: center; padding: 18px; border: 1px solid var(--gold-line); box-shadow: inset 0 0 0 4px var(--paper), inset 0 0 0 5px var(--gold-faint); background: rgba(251, 248, 240, .7); }
+.qr-card h3 { margin: 0 0 6px; font-family: var(--font-serif); font-size: 18px; font-weight: 700; color: var(--navy); }
+.qr-card p { margin: 0 0 8px; font-size: 14.5px; line-height: 1.7; color: var(--read, var(--ink)); }
+.qr-card .note { font-size: 12.5px; color: var(--ink-3); }
+@media (max-width: 520px) { .qr-card { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; } }
+.daily-actions__qr { grid-column: 1 / -1; }

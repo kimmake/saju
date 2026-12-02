@@ -7,23 +7,23 @@ export type SaveKind = 'full-pdf' | 'full-pages' | 'today-png' | 'sns-png';
 export interface Privacy { name: boolean; date: boolean; time: boolean; gender: boolean; qr: boolean }
 
 interface Props {
-  open: boolean; busy: SaveKind | null; msg: string; msgErr: boolean; privacy: Privacy; hasName: boolean; sajuReady: boolean; qrLink: string; qrDate: string; aiText: boolean;
+  open: boolean; busy: SaveKind | null; msg: string; msgErr: boolean; privacy: Privacy; hasName: boolean; sajuReady: boolean; qrLink: string; qrDate: string; aiText: boolean; startQr?: boolean;
   onPrivacy: (p: Privacy) => void; onPick: (k: SaveKind) => void; onClose: () => void;
 }
 
 const ITEMS: { k: SaveKind; t: string; d: string }[] = [
   { k: 'full-pdf', t: '전체 사주 결과 PDF 저장 (추천)', d: '오늘의 운세부터 사주팔자·오행·여덟 가지 풀이까지 모두 펼쳐 A4 여러 쪽으로 담아요. 첫 쪽에 다시 열기 QR이 들어가요.' },
   { k: 'full-pages', t: '전체 결과를 쪽별 이미지로 저장', d: 'PDF와 같은 A4 쪽을 한 장씩 이미지로 저장해요. 사진첩에서 넘겨 보기 좋아요.' },
-  { k: 'today-png', t: '오늘의 운세 이미지 저장', d: '오늘의 총운·분야별 상세 풀이·행운 요소·잘 맞는 띠·한마디를 화면과 같은 모양으로 저장해요.' },
+  { k: 'today-png', t: '오늘의 운세 이미지 저장', d: '오늘의 총운·분야별 상세 풀이·행운 요소·잘 맞는 띠·한마디를 화면과 같은 모양으로 저장해요. 위쪽에 다시 열기 QR이 들어가요.' },
   { k: 'sns-png', t: 'SNS 공유용 이미지 저장', d: '인스타그램 스토리·카카오톡용 1080×1920 요약 포스터. 이름·생년월일·출생 시간은 넣지 않아요.' },
 ];
 
 /** 결과 저장 선택 창 */
-export default function SaveMenu({ open, busy, msg, msgErr, privacy, hasName, sajuReady, qrLink, qrDate, aiText, onPrivacy, onPick, onClose }: Props) {
+export default function SaveMenu({ open, busy, msg, msgErr, privacy, hasName, sajuReady, qrLink, qrDate, aiText, startQr, onPrivacy, onPick, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [qrOpen, setQrOpen] = useState(false);
   const [copied, setCopied] = useState('');
-  useEffect(() => { if (!open) { setQrOpen(false); setCopied(''); } }, [open]);
+  useEffect(() => { if (!open) { setQrOpen(false); setCopied(''); } else if (startQr) setQrOpen(true); }, [open, startQr]);
   const copy = async () => { try { await navigator.clipboard.writeText(qrLink); setCopied('링크를 복사했어요.'); } catch { setCopied('복사하지 못했어요. 아래 QR을 찍어 주세요.'); } };
   useEffect(() => { const d = ref.current; if (!d) return; if (open && !d.open) d.showModal(); if (!open && d.open) d.close(); }, [open]);
   const set = (k: keyof Privacy) => (e: React.ChangeEvent<HTMLInputElement>) => onPrivacy({ ...privacy, [k]: e.target.checked });
@@ -69,7 +69,7 @@ export default function SaveMenu({ open, busy, msg, msgErr, privacy, hasName, sa
             <label className="check"><input type="checkbox" checked={privacy.date} onChange={set('date')} />생년월일</label>
             <label className="check"><input type="checkbox" checked={privacy.time} onChange={set('time')} />태어난 시간</label>
             <label className="check"><input type="checkbox" checked={privacy.gender} onChange={set('gender')} />성별</label>
-            <label className="check" style={{ gridColumn: '1 / -1' }}><input type="checkbox" checked={privacy.qr && privacy.date} disabled={!privacy.date} onChange={set('qr')} />PDF·쪽별 이미지에 ‘다시 열기 QR’ 넣기 (생년월일이 담겨요)</label>
+            <label className="check" style={{ gridColumn: '1 / -1' }}><input type="checkbox" checked={privacy.qr && privacy.date} disabled={!privacy.date} onChange={set('qr')} />PDF·쪽별 이미지·오늘의 운세 이미지에 ‘다시 열기 QR’ 넣기 (생년월일이 담겨요)</label>
           </div>
           <p className="note">사주팔자 표(여덟 글자)는 풀이의 일부라 항상 들어가요. 여덟 글자로 생년월일을 짐작할 수 있으니 공유할 때는 참고해 주세요. SNS 공유용 이미지에는 위 정보가 들어가지 않아요.</p>
         </fieldset>
