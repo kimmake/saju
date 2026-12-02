@@ -13,6 +13,7 @@ import { RuleOrn } from '@/components/Ornaments';
 import { Knot, PageFrame, SideArt, TopBar } from '@/components/Frame';
 import { EMPTY_FORM, birthLine, toInput, type FormState } from '@/lib/form';
 import { clearSaved, loadSaved, saveProfile } from '@/lib/profile';
+import { buildResultLink, readResultLink } from '@/lib/share';
 import type { AnalyzeResult } from '@/lib/saju/types';
 import type { TodayResult } from '@/lib/saju/today';
 
@@ -20,8 +21,8 @@ type Screen = 'home' | 'input' | 'loading' | 'result';
 type Outcome<T> = { ok: true; r: T } | { ok: false; e: Error };
 const MIN_LOADING_MS = 1200;
 
-async function post<T>(url: string, f: FormState): Promise<T> {
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(toInput(f)) });
+async function post<T>(url: string, f: FormState, extra: Record<string, unknown> = {}): Promise<T> {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...toInput(f), ...extra }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || '풀이를 불러오지 못했어요. 다시 시도해 주세요.');
   return j as T;
@@ -50,7 +51,9 @@ export default function Page() {
   const [busy, setBusy] = useState<SaveKind | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [exportKind, setExportKind] = useState<'full' | 'today' | null>(null);
-  const [privacy, setPrivacy] = useState<Privacy>({ name: true, date: true, time: true, gender: true });
+  const [privacy, setPrivacy] = useState<Privacy>({ name: true, date: true, time: true, gender: true, qr: true });
+  const [pinned, setPinned] = useState<string | null>(null);   // QR로 연 결과: 그날 날짜의 운세를 보여 준다
+  const [qrSvg, setQrSvg] = useState('');
   const exportRef = useRef<HTMLDivElement>(null);
   const [msg, setMsg] = useState(''); const [msgErr, setMsgErr] = useState(false);
   const [profileMsg, setProfileMsg] = useState('');
@@ -77,15 +80,15 @@ export default function Page() {
   }, []);
 
   /** 두 풀이를 함께 시작한다. 오늘의 운세가 오면 결과 화면을 열고, 사주는 이어서 채운다. */
-  const start = useCallback(async (f: FormState, focus: 'today' | 'saju' = 'today') => {
+  const start = useCallback(async (f: FormState, focus: 'today' | 'saju' = 'today', date: string | null = null) => {
     clearTimers();
     const token = ++run.current;
-    activeForm.current = f;
+    activeForm.current = f; setPinned(date);
     setScreen('loading'); setLoadStep(0); setFormError(''); setToday(null); setTodayErr(''); setSaju(null); setMsg(''); window.scrollTo(0, 0);
     timers.current = [setTimeout(() => setLoadStep(1), 450), setTimeout(() => setLoadStep(2), 900)];
     const min = new Promise(r => timers.current.push(setTimeout(r, MIN_LOADING_MS)));
     const sP = fetchSaju(f, token);
-    const [t] = await Promise.all([settle(post<TodayResult>('/api/today', f)), min]);
+    const [t] = await Promise.all([settle(post<TodayResult>('/api/today', f, date ? { date } : {})), min]);
     if (token !== run.current) return;
     if (!t.ok) {
       const s = await sP;
@@ -100,6 +103,10 @@ export default function Page() {
   // 첫 진입: 저장(동의)된 정보가 있으면 표지에서 바로 이어 보기. /today 링크로 오면 오늘의 운세부터.
   useEffect(() => {
     setHost(location.host);
+    // QR·링크로 열었을 때: # 뒤의 출생 정보로 결과를 바로 연다 (저장하지 않음, 주소창에서는 지운다)
+    const shared = readResultLink(location.hash);
+    if (location.hash.startsWith('#r=')) history.replaceState(null, '', '/');
+    if (shared) { setForm(shared.form); start(shared.form, 'today', shared.date); return clearTimers; }
     const s = loadSaved();
     if (s) { setSaved(s); setForm(s); setRemember(true); }
     const go = new URLSearchParams(location.search).get('go');
@@ -154,6 +161,13 @@ export default function Page() {
         setMsg(await exportPng(posterRef.current, `운결_오늘의운세_${ymd}_SNS`, '운결 · 오늘의 운세'));
       } else {
         const kind = k === 'today-png' ? 'today' : 'full';
+        // 다시 열기 QR: 생년월일을 넣기로 한 전체 저장에만 (그리기 전에 미리 만들어 둔다)
+        let svg = '';
+        if (kind === 'full' && privacy.qr && privacy.date) {
+          const Q = await import('qrcode');
+          svg = await Q.toString(qrLink(), { type: 'svg', errorCorrectionLevel: 'M', margin: 1, color: { dark: '#25231F', light: '#FFFDF8' } });
+        }
+        setQrSvg(svg);
         setExportKind(kind);
         await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));   // 저장 문서가 그려질 때까지
         const node = exportRef.current; if (!node) throw new Error('empty');
@@ -164,6 +178,7 @@ export default function Page() {
       if ((e as Error)?.name !== 'AbortError') { setMsg('저장 파일을 만들지 못했어요. 잠시 후 다시 시도해 주세요.'); setMsgErr(true); }
     } finally { setExportKind(null); setBusy(null); }
   };
+  const qrLink = () => buildResultLink(location.origin, activeForm.current, { name: privacy.name, date: today?.date.ymd });
   const privLine = () => {
     const f = activeForm.current;
     if (!privacy.date && !privacy.time && !privacy.gender) return '';
@@ -221,6 +236,14 @@ export default function Page() {
             </div>
           </nav>
           <main className="unified">
+            {pinned && today && (
+              <div className="pinned" role="status">
+                <p><b>QR로 다시 연 결과예요.</b> 아래 오늘의 운세는 저장할 때의 날짜({today.date.label}) 기준이에요.</p>
+                {pinned !== new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date()) && (
+                  <button className="btn btn--secondary btn--sm" onClick={() => start(activeForm.current, 'today')}>오늘 날짜의 운세 보기</button>
+                )}
+              </div>
+            )}
             {today ? <DailySection r={today} busy={!!busy} msg={menuOpen ? '' : msg} msgErr={msgErr} onSave={() => { setMsg(''); setMenuOpen(true); }} onShare={shareLink} />
               : <section id="today" className="pending"><p>오늘의 운세를 불러오지 못했어요. {todayErr}</p><button className="btn btn--secondary" onClick={() => start(activeForm.current)}>다시 불러오기</button></section>}
 
@@ -260,8 +283,9 @@ export default function Page() {
           </main>
           {today && <TodayPoster ref={posterRef} r={today} host={host} />}
           {exportKind && <ExportDoc ref={exportRef} kind={exportKind} today={today} saju={saju} host={host}
-            title={privacy.name && nm ? `${nm}님의 사주 이야기` : '나의 사주 이야기'} birthLine={privLine()} />}
+            title={privacy.name && nm ? `${nm}님의 사주 이야기` : '나의 사주 이야기'} birthLine={privLine()} qrSvg={exportKind === 'full' ? qrSvg : ''} />}
           <SaveMenu open={menuOpen} busy={busy} msg={msg} msgErr={msgErr} privacy={privacy} hasName={!!nm} sajuReady={!!saju}
+            qrLink={menuOpen && host ? qrLink() : ''} qrDate={today?.date.label ?? '오늘'} aiText={saju?.meta.source === 'ai'}
             onPrivacy={setPrivacy} onPick={pick} onClose={() => { if (!busy) setMenuOpen(false); }} />
         </>
       )}
